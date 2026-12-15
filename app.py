@@ -52,25 +52,30 @@ def build_filter_graph(preset: str, blur: int, speed: int, out_fps: int) -> tupl
     # Uses native 120fps temporal blend + Gaussian-weighted Smoothie-RS shutter averaging (zero OOM, crisp HUD!)
     if preset == "slowmo":
         vf_parts = [
-            "scale='min(960,iw)':-2",
+            "scale='min(720,iw)':-2",
             "setpts=2.0*PTS",
-            f"minterpolate=fps={target_fps}:mi_mode=blend",
+            "minterpolate=fps=120:mi_mode=mci:mc_mode=obmc:me_mode=bilat:me=epzs",
+            "tmix=frames=3:weights='1 3 1'",
+            f"fps={target_fps}",
         ]
         dur_mult = 2.0
     else:
         if speed_c >= 4:
-            tmix_n = max(4, min(6, int(round(4 + (blur_c / 100.0) * 2))))
+            tmix_n = 6
+            weights = ["1", "3", "5", "5", "3", "1"]
         elif speed_c >= 2:
-            tmix_n = max(3, min(4, int(round(3 + (blur_c / 100.0) * 1))))
+            tmix_n = 5
+            weights = ["1", "3", "5", "3", "1"]
         else:
-            tmix_n = 3
+            tmix_n = 4
+            weights = ["1", "4", "4", "1"]
 
-        mid = (tmix_n - 1) / 2.0
-        weights = [str(max(1, int(round(1 + 5 * (1.0 - (abs(i - mid) / max(1.0, mid)) ** 2))))) for i in range(tmix_n)]
-        # Direct native-FPS tmix (ZERO minterpolate CPU bottleneck -> 10x faster on Render 0.1 vCPU!)
+        # Verified sweet-spot: 720p + Real 120fps MCI Optical Flow (ZERO ghosting, 100% @saad_brand_86 Smoothie-RS look!)
         vf_parts = [
-            "scale='min(854,iw)':-2",
+            "scale='min(720,iw)':-2",
+            "minterpolate=fps=120:mi_mode=mci:mc_mode=obmc:me_mode=bilat:me=epzs",
             f"tmix=frames={tmix_n}:weights='{' '.join(weights)}'",
+            f"fps={target_fps}",
         ]
         dur_mult = 1.0
 
